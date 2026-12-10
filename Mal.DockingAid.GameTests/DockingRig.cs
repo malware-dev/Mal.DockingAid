@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Mal.SeScenario.GameTests;
+using Sandbox.Definitions;
 using Sandbox.ModAPI;
 using VRage.Game.ModAPI;
 using VRageMath;
@@ -104,8 +105,24 @@ namespace Mal.DockingAid.GameTests
                 Seat.RemovePilot();
         }
 
-        /// <summary>The ship connector's mating axis, outwards: the inset connector mates along its block's forward.</summary>
-        public Vector3D Bore => ShipConnector.WorldMatrix.Forward;
+        /// <summary>The ship connector's mating axis, outwards, from its definition's ConnectDirection.</summary>
+        /// <remarks>
+        ///     The game mates along ConnectDirection.X * Left + Y * Up + Z * Forward, inwards (MyShipConnector.CreateConstraint);
+        ///     a definition without one mates along local -Z, its block's forward outwards. The station is placed facing
+        ///     along its own forward, so the rig serves connectors that mate along their forward only.
+        /// </remarks>
+        public Vector3D Bore
+        {
+            get
+            {
+                var definition = ShipConnector.SlimBlock.BlockDefinition as MyShipConnectorDefinition;
+                var direction = definition?.ConnectDirection ?? Vector3.Zero;
+                if (direction.LengthSquared() < 1e-6f)
+                    direction = new Vector3(0, 0, -1);
+                var block = ShipConnector.WorldMatrix;
+                return Vector3D.Normalize(-(direction.X * block.Left + direction.Y * block.Up + direction.Z * block.Forward));
+            }
+        }
 
         /// <summary>The pilot's frame: the seat's world matrix.</summary>
         public MatrixD PilotFrame => Seat.WorldMatrix;
@@ -131,7 +148,9 @@ namespace Mal.DockingAid.GameTests
             var trueFace = mate + Bore * pose.Distance + pilot.Right * pose.Right + pilot.Up * pose.Up + pilot.Forward * pose.Forward;
             var face = mate + Vector3D.TransformNormal(trueFace - mate, stationTurn);
             var forward = Vector3D.TransformNormal(-Bore, stationTurn);
-            var up = Vector3D.TransformNormal(connector.Up, stationTurn);
+            // Any up across the bore: the connector's own, or its backward where it mates along its up.
+            var across = Math.Abs(Vector3D.Dot(connector.Up, Bore)) < 0.5 ? connector.Up : connector.Backward;
+            var up = Vector3D.TransformNormal(across, stationTurn);
             Station = PlacedGrid.Place("Docking Test Station", face - forward * HalfCell, forward, up,
                 PlacedGrid.Connector("Station Connector", Vector3I.Zero, Base6Directions.Direction.Forward, Base6Directions.Direction.Up),
                 PlacedGrid.Battery(new Vector3I(0, 0, 1)),

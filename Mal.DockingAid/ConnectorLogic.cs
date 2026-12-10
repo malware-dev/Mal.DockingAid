@@ -37,13 +37,22 @@ namespace Mal.DockingAid
         long _currentTargetId;
 
         /// <summary>
-        ///     The connector this logic runs on.
+        ///     The connector this logic runs on, or null.
         /// </summary>
-        public IMyShipConnector Connector => (IMyShipConnector)Entity;
+        public IMyShipConnector Connector => Entity as IMyShipConnector;
 
         public override void Init(MyObjectBuilder_EntityBase objectBuilder)
         {
             NeedsUpdate = MyEntityUpdateEnum.BEFORE_NEXT_FRAME;
+        }
+
+        /// <inheritdoc />
+        /// <remarks>Drops the connector's report, so the reports hold only connectors that stand.</remarks>
+        public override void Close()
+        {
+            if (Connector != null)
+                ReportIdle(Connector);
+            base.Close();
         }
 
         public override void UpdateOnceBeforeFrame()

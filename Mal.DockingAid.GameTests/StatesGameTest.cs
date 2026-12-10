@@ -90,6 +90,13 @@ namespace Mal.DockingAid.GameTests
             foreach (var step in Play(_rig.Show("states-12-locked", "Locked")))
                 yield return step;
             _rig.ShipConnector.Disconnect();
+
+            // Four stations were placed and closed above; only the ship's and the last station's connectors stand.
+            var reports = DockingReports.Count();
+            _run.Report.Check("closed connectors dropped", reports == 2,
+                reports < 0
+                    ? "the mod's reports could not be read: DockingAidSession.Targeting or its _byConnector was renamed"
+                    : $"the mod holds {reports} reports, for the 2 connectors that stand");
         }
 
         static IEnumerable<int> Play(IEnumerator<int> steps)

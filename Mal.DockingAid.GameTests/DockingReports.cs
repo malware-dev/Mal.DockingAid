@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Reflection;
 using Mal.SeScenario.GameTests;
 using Sandbox.ModAPI;
 
@@ -49,6 +51,22 @@ namespace Mal.DockingAid.GameTests
                 Target = arguments[3] as IMyShipConnector,
                 Reason = arguments[4].ToString()
             };
+        }
+
+        /// <summary>
+        ///     How many connectors the mod holds a report for, or -1 where that cannot be read. Read from the private
+        ///     dictionary of reports, as the mod offers no count.
+        /// </summary>
+        public static int Count()
+        {
+            var sessionType = ModTypes.Find("Mal.DockingAid.DockingAidSession");
+            var sessionArguments = new object[1];
+            if (sessionType == null || !(bool)sessionType.GetMethod("TryGet").Invoke(null, sessionArguments))
+                return -1;
+            var targeting = sessionType.GetProperty("Targeting")?.GetValue(sessionArguments[0]);
+            var field = targeting?.GetType().GetField("_byConnector", BindingFlags.Instance | BindingFlags.NonPublic);
+            var reports = field?.GetValue(targeting) as ICollection;
+            return reports?.Count ?? -1;
         }
 
         /// <summary>The report in words, for a check's detail.</summary>
