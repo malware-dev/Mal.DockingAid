@@ -38,6 +38,10 @@ That's also why the panel falls back to **NO PILOT REFERENCE** when nobody is in
 
 That's it for the common case - every connector contributes by default.
 
+## Connectors on pistons and rotors
+
+A connector on a piston, rotor or hinge head works like any other, on either ship. The antenna can sit anywhere on the same mechanical construct.
+
 ## Per-connector tuning
 
 Each connector gets two terminal controls just below the vanilla "Use for parking":
