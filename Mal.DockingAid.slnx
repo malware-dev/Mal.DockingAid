@@ -11,5 +11,8 @@
   <Project Path="Mal.DockingAid.GameTests/Mal.DockingAid.GameTests.csproj">
     <Platform Project="x64" />
   </Project>
+  <Project Path="Mal.DockingAid.Shots/Mal.DockingAid.Shots.csproj">
+    <Platform Project="x64" />
+  </Project>
   <Project Path="Mal.DockingAid.TestWorld/Mal.DockingAid.TestWorld.csproj" />
 </Solution>

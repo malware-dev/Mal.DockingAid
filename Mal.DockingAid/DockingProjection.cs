@@ -69,16 +69,53 @@ namespace Mal.DockingAid
             Vector3D screenRight, Vector3D screenUp,
             Vector2 screenCenter, float reticleRadius, float offScreenFallbackPx)
         {
+            return Project(Measure(src, tgt, screenRight, screenUp), screenCenter, reticleRadius, offScreenFallbackPx);
+        }
+
+        /// <summary>
+        ///     Measures the target's mating ring in the screen frame given by <paramref name="screenRight" /> and
+        ///     <paramref name="screenUp" />, in metres, ready for <see cref="Project(RingGeometry, Vector2, float, float)" />.
+        /// </summary>
+        public static RingGeometry Measure(IMyShipConnector src, IMyShipConnector tgt,
+            Vector3D screenRight, Vector3D screenUp)
+        {
             var srcAxis = ConnectorGeometry.MateAxis(src);
             var tgtAxis = ConnectorGeometry.MateAxis(tgt);
+            var rel = ConnectorGeometry.MatingPosition(tgt) - ConnectorGeometry.MatingPosition(src);
 
-            var srcMate = ConnectorGeometry.MatingPosition(src);
-            var tgtMate = ConnectorGeometry.MatingPosition(tgt);
+            // Minor axis foreshortening = cos(tilt). Mating requires the two
+            // mate axes to be anti-parallel, so cos(tilt) = -dot. ConnectorLogic
+            // only accepts candidates within 45° of anti-parallel, so cosTilt
+            // is always positive, so no abs is needed.
+            double cosTilt = -Vector3D.Dot(tgtAxis, srcAxis);
+            if (cosTilt > 1.0) cosTilt = 1.0;
 
-            var rel = tgtMate - srcMate;
-            double depth = Vector3D.Dot(rel, srcAxis);
+            // Major-axis direction: the 3D tilt axis in the VIEWER frame (same
+            // frame as the ring's screen offset, so the ellipse's tilt reads
+            // consistently). Zero when there is no tilt: the ellipse is a circle.
+            var tiltAxis3D = Vector3D.Cross(tgtAxis, srcAxis);
 
-            double ringRadiusM = tgt.CubeGrid.GridSize * RingRadiusFraction;
+            return new RingGeometry
+            {
+                Depth = Vector3D.Dot(rel, srcAxis),
+                Right = Vector3D.Dot(rel, screenRight),
+                Up = Vector3D.Dot(rel, screenUp),
+                RadiusMetres = tgt.CubeGrid.GridSize * RingRadiusFraction,
+                CosTilt = cosTilt,
+                TiltAxisRight = Vector3D.Dot(tiltAxis3D, screenRight),
+                TiltAxisUp = Vector3D.Dot(tiltAxis3D, screenUp),
+            };
+        }
+
+        /// <summary>
+        ///     Projects a measured ring onto the screen: <paramref name="screenCenter" /> is the reticle centre,
+        ///     <paramref name="reticleRadius" /> its pixel radius, and <paramref name="offScreenFallbackPx" /> how far
+        ///     out to place a ring the source has passed.
+        /// </summary>
+        public static ProjectedRing Project(RingGeometry ring, Vector2 screenCenter, float reticleRadius, float offScreenFallbackPx)
+        {
+            double depth = ring.Depth;
+            double ringRadiusM = ring.RadiusMetres;
             float focal = reticleRadius * FocalMultiplier;
 
             // Setback model: clamp depth at 0 (the MatingPosition approximation
@@ -93,8 +130,8 @@ namespace Mal.DockingAid
             // top, bottom) via the shortest-arc rotation in ScreenBasis, so no
             // per-bore presentation flip is needed here. Y inverted because
             // pixel Y grows down but screenUp grows up.
-            double sx = Vector3D.Dot(rel, screenRight);
-            double sy = Vector3D.Dot(rel, screenUp);
+            double sx = ring.Right;
+            double sy = ring.Up;
 
             ProjectedRing result;
 
@@ -122,22 +159,8 @@ namespace Mal.DockingAid
             double diameterPx = (ringRadiusM * 2.0 / depthEff) * focal;
             result.MajorDiameterPx = (float)diameterPx;
 
-            // Minor axis foreshortening = cos(tilt). Mating requires the two
-            // mate axes to be anti-parallel, so cos(tilt) = -dot. ConnectorLogic
-            // only accepts candidates within 45° of anti-parallel, so cosTilt
-            // is always positive — no abs needed.
-            double cosTilt = -Vector3D.Dot(tgtAxis, srcAxis);
-            if (cosTilt > 1.0) cosTilt = 1.0;
-            result.MinorDiameterPx = (float)(diameterPx * cosTilt);
-
-            // Major-axis direction: project the 3D tilt axis onto the VIEWER
-            // frame (same frame as the ring's screen offset, so the ellipse's
-            // tilt reads consistently). When tilt is zero the vector is zero
-            // and atan2(0,0) returns 0 — harmless, the ellipse is a circle.
-            var tiltAxis3D = Vector3D.Cross(tgtAxis, srcAxis);
-            double axRight = Vector3D.Dot(tiltAxis3D, screenRight);
-            double axUp = Vector3D.Dot(tiltAxis3D, screenUp);
-            result.RotationRadians = (float)Math.Atan2(-axUp, axRight);
+            result.MinorDiameterPx = (float)(diameterPx * ring.CosTilt);
+            result.RotationRadians = (float)Math.Atan2(-ring.TiltAxisUp, ring.TiltAxisRight);
 
             return result;
         }

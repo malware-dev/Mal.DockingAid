@@ -22,6 +22,12 @@ namespace Mal.DockingAid
         public double InputRoll;         // ship roll input needed
         public double MatingRoll;        // mating roll about bore, post-fold, for the status threshold
         public double AlignmentDeg;      // 0 = perfectly anti-parallel forwards
+
+        /// <summary>
+        ///     The way to thrust, in metres along the pilot's right, up and forward, to bring the source's mating face onto
+        ///     the target's mating axis: the lateral error, which turning the ship does not change.
+        /// </summary>
+        public Vector3D Thrust;
     }
 
     /// <summary>
@@ -123,8 +129,15 @@ namespace Mal.DockingAid
                 InputRoll = inputRoll,
                 MatingRoll = matingRoll,
                 AlignmentDeg = alignmentDeg,
+                Thrust = new Vector3D(
+                    Vector3D.Dot(targetLateralFromSrc, pilotRight),
+                    Vector3D.Dot(targetLateralFromSrc, pilotUp),
+                    Vector3D.Dot(targetLateralFromSrc, pilotForward)),
             };
         }
+
+        /// <summary>The lateral error, in metres, under which the alignment counts as good.</summary>
+        public const double GoodLateral = GoodLateralMetres;
 
         public static Color ColorFor(AlignmentData a, DockingAidPalette palette)
         {

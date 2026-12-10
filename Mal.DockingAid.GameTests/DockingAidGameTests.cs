@@ -4,8 +4,8 @@ using Mal.SeScenario.GameTests;
 namespace Mal.DockingAid.GameTests
 {
     /// <summary>
-    ///     The plugin that runs Docking Aid's game tests, in the order they are listed: states, poses and mounts, each a part
-    ///     -Only can name.
+    ///     The plugin that runs Docking Aid's game tests, in the order they are listed: states and mounts, each a part -Only
+    ///     can name.
     /// </summary>
     public sealed class DockingAidGameTests : GameTestPlugin
     {
@@ -26,13 +26,6 @@ namespace Mal.DockingAid.GameTests
                     var states = new StatesGameTest(run, rig).Run();
                     while (states.MoveNext())
                         yield return states.Current;
-                }
-
-                if (run.Wants("poses"))
-                {
-                    var poses = new PosesGameTest(rig).Run();
-                    while (poses.MoveNext())
-                        yield return poses.Current;
                 }
 
                 if (run.Wants("mounts"))

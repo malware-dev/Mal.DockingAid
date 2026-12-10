@@ -19,6 +19,9 @@ visual examples; this README is the developer-side entry point.
 - **Roll chevron on the rim** - input needed on the roll stick
 - **Off-screen arrow** - when the target ring drifts outside the panel, a
   triangle pins to the rim pointing the way to move
+- **Thrust symbol in the centre** - the way to thrust in the ship's own terms
+  for the largest lateral offset: an arrow for right, left, up and down, ⊗
+  for forward, ⊙ for back; gone within 0.3 m
 - **Range / closure rate** - top-left / top-right numeric readouts
 - **Connector name** - bottom-centre, so you know which pair is locked in
 

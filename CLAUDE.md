@@ -24,6 +24,21 @@ The mod stands alone: it no longer compiles in the shared `Mal.Mods.Utilities` p
 Build with `dotnet build Mal.DockingAid/Mal.DockingAid.csproj -p:Platform=x64`. Any build of the mod deploys it to the
 game's Mods folder; `-p:MdkBuildConfiguration=none` compiles without deploying.
 
+## Testing
+
+Three layers, cheapest first; a change is tested in the cheapest layer that can show it.
+
+1. **Math, in the unit tests** (`Mal.DockingAid.Tests`, under a second): alignment, projection, roll sense, and
+   `MountTableTests`, every mount through the same ship turns and station offsets in the pilot's frame: the stick rule,
+   and where each mount's screen puts an offset target.
+2. **Drawing, outside the game** (seconds). `DockingScreen` draws a `DockingScreenView` into sprites with no call into
+   the game; `DockingAidLcdApp` only gathers the view. `DockingScreenTests` check the sprites. `Mal.DockingAid.Shots`
+   draws every screen on every screen size the game's blocks have, and every mount, with the game's own fonts and
+   sprites (Lumel.Sim), into contact sheets: `dotnet build Mal.DockingAid.Shots/Mal.DockingAid.Shots.csproj
+   -p:Platform=x64 -p:MdkBuildConfiguration=none`, then run `Mal.DockingAid.Shots/bin/x64/Debug/net48/Mal.DockingAid.Shots.exe
+   <folder>`. New sizes, layouts and labels are tried here.
+3. **Wiring, in the game** (below): only what needs the game, and pictures that should match the Shots sheets.
+
 ## Testing in the game
 
 Use the `se-workbench` and `game-tests` skills: the game is shared with other agents under one lease.
@@ -33,17 +48,16 @@ Use the `se-workbench` and `game-tests` skills: the game is shared with other ag
 - `Mal.DockingAid.GameTests` is the test plugin. `DockingRig` places the ship the player docks from (control seat,
   battery with the antenna on top, full-block inset LCD running Docking Aid, inset connector on one `Mount`), seats the
   player as its pilot, and places the station (inset connector, battery, antenna) afresh for each `Pose`. Every step
-  checks what the mod reports (`DockingReports`, through reflection) and takes an unlit picture of the LCD. Three parts,
+  checks what the mod reports (`DockingReports`, through reflection) and takes an unlit picture of the LCD. Two parts,
   each playable alone with `-Only`:
-  - `states`: every screen the LCD shows: no pilot reference, tracking, no docking connector, no antenna, each no-target
-    hint, a Trading target, out of range and the range slider, READY and LOCKED.
-  - `poses`: 22 approaches on the front mount: ranges, offsets, pitch, yaw, roll, a mix, off-screen.
-  - `mounts`: front, aft, top, bottom, left and right, each through the same ship turns and two offsets.
+  - `states`: every screen the LCD shows from real blocks: no pilot reference, tracking, no docking connector, no
+    antenna, each no-target hint, a Trading target, out of range and the range slider, READY and LOCKED, and that a
+    closed connector's report is dropped.
+  - `mounts`: front, aft, top, bottom, left and right, aligned and with the ship pitched nose up: that the real cockpit
+    and connector feed the math.
 - Poses are in the pilot's frame: the station offset along the pilot's axes, and the ship turned off true about them.
-  The same turn must draw the same chevrons on every mount (the stick rule); the ring follows each mount's screen basis.
-  All 159 checks passed on 2026-12-10, and the pictures showed the stick rule holding on every mount.
-- A full run takes about 15 minutes: pass `-TimeoutSeconds 1800`. `scripts/game-test-sheet.py <shots> <prefix> <out.png>
-  [columns]` crops every picture to the LCD and tiles them into one labelled sheet for review.
+- A full run takes about 5 minutes, game start included (66 checks, 2026-12-10). `scripts/game-test-sheet.py <shots> <prefix> <out.png> [columns]` crops every picture
+  to the LCD and tiles them into one labelled sheet for review.
 - The test LCD is set to white on black on the placed screen (its object builder colours are not taken), and screen
   close-ups are taken with `GameTestPicture.Take(..., isLit: false)`: the spectator's light washes the screen out.
 - `Mal.DockingAid.TestWorld` writes the empty world from Mal's `Template - Empty` save into
@@ -55,5 +69,4 @@ Use the `se-workbench` and `game-tests` skills: the game is shared with other ag
   "D:\Space Engineers\Tools\SeScenario\Mal.SeScenario.GameTests\Run-GameTests.ps1" -Mode Client -Mod
   Mal.DockingAid\Mal.DockingAid.csproj -Tests Mal.DockingAid.GameTests\Mal.DockingAid.GameTests.csproj -World
   "E:\Data\dockingaid-gametest-worlds\Scenario - Docking Aid - Game Test" -WorkshopId 1 -AppData
-  E:\Data\dockingaid-client-test -TimeoutSeconds 1800`. Add `-Only states` (or `poses`, `mounts`, comma-separated) to
-  play only those parts.
+  E:\Data\dockingaid-client-test`. Add `-Only states` (or `mounts`, comma-separated) to play only those parts.
