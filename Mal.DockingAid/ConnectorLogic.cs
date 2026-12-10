@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Mal.Mods.Utilities;
 using Sandbox.Common.ObjectBuilders;
 using Sandbox.Game.Entities;
 using Sandbox.ModAPI;
@@ -19,7 +18,7 @@ using IMySlimBlock = VRage.Game.ModAPI.IMySlimBlock;
 namespace Mal.DockingAid
 {
     [MyEntityComponentDescriptor(typeof(MyObjectBuilder_ShipConnector), useEntityUpdate: false)]
-    public class ConnectorLogic : BlockLogicComponent<IMyShipConnector>
+    public class ConnectorLogic : MyGameLogicComponent
     {
         // cos(135°) — forwards within 45° of being anti-parallel.
         const double FacingCosineThreshold = -0.7071067811865475;
@@ -36,6 +35,11 @@ namespace Mal.DockingAid
 
         ScanState _state = ScanState.Idle;
         long _currentTargetId;
+
+        /// <summary>
+        ///     The connector this logic runs on.
+        /// </summary>
+        public IMyShipConnector Connector => (IMyShipConnector)Entity;
 
         public override void Init(MyObjectBuilder_EntityBase objectBuilder)
         {
@@ -72,7 +76,7 @@ namespace Mal.DockingAid
 
         void Scan()
         {
-            var src = Entity;
+            var src = Connector;
             if (src == null) { ClearAndGoIdle(); return; }
 
             // Player explicitly hasn't enabled this connector — don't surface
@@ -138,7 +142,7 @@ namespace Mal.DockingAid
         {
             DockingAidSession session;
             if (!DockingAidSession.TryGet(out session)) return null;
-            return session.Get<DockingTargetingComponent>();
+            return session.Targeting;
         }
 
         void SetState(ScanState s, MyEntityUpdateEnum updates)
@@ -166,8 +170,8 @@ namespace Mal.DockingAid
 
         void ClearAndGoIdle()
         {
-            if (Entity != null)
-                ReportIdle(Entity);
+            if (Connector != null)
+                ReportIdle(Connector);
             _currentTargetId = 0;
             SetState(ScanState.Idle, MyEntityUpdateEnum.EACH_100TH_FRAME);
         }

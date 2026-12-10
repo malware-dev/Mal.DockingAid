@@ -178,7 +178,7 @@ namespace Mal.DockingAid
                     return;
                 }
 
-                var comp = session.Get<DockingTargetingComponent>();
+                var comp = session.Targeting;
                 long lcdGridId = Block.CubeGrid.EntityId;
                 DockingDisplayState state;
                 IMyShipConnector src, tgt;

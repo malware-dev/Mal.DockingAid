@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Mal.Mods.Utilities;
 using Sandbox.ModAPI;
 using VRage.ModAPI;
 using IMyShipConnector = Sandbox.ModAPI.IMyShipConnector;
@@ -38,7 +37,7 @@ namespace Mal.DockingAid
         WrongOrientation = 3,
     }
 
-    public class DockingTargetingComponent : ModComponent
+    public class DockingTargetingComponent
     {
         struct ReportedState
         {
@@ -52,10 +51,6 @@ namespace Mal.DockingAid
         // Keyed by source connector EntityId, so multiple connectors on the
         // same ship don't overwrite each other's reports.
         readonly Dictionary<long, ReportedState> _byConnector = new Dictionary<long, ReportedState>();
-
-        public override void Init(ModSession session, ModSession.Builder builder)
-        {
-        }
 
         /// <summary>
         ///     Single seam for all docking-state writes. <paramref name="target"/> is
