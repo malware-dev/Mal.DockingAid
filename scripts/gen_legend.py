@@ -41,7 +41,6 @@ R         = 82       # reticle radius - leaves a small margin to the tile edge
 RAIL_W    = 3
 CHEV      = 34       # chevron sprite size on tile - sized for legend legibility
 TIP_GAP   = 10
-CENTER_GAP = int(R * 0.4)   # the room between the centre chevron pairs for the thrust symbol, as on the LCD
 
 CX, CY = TILE // 2, TILE // 2
 
@@ -129,12 +128,12 @@ def pitch_yaw_tile(circle_hollow, arrow_single, triangle):
     draw_reticle_frame(im, circle_hollow, CHROME)
 
     pitch_y = CY - 15
-    gap_x = CHEV // 2 + TIP_GAP + CENTER_GAP // 2
+    gap_x = CHEV // 2 + TIP_GAP
     paste_sprite(im, arrow_single, CX - gap_x, pitch_y, CHEV, 0,   ACTIVE)
     paste_sprite(im, arrow_single, CX + gap_x, pitch_y, CHEV, 180, ACTIVE)
 
     yaw_x = CX + 62
-    gap_y = CHEV // 2 + TIP_GAP + CENTER_GAP // 2
+    gap_y = CHEV // 2 + TIP_GAP
     paste_sprite(im, arrow_single, yaw_x, CY - gap_y, CHEV, -90, ACTIVE)
     paste_sprite(im, arrow_single, yaw_x, CY + gap_y, CHEV,  90, ACTIVE)
     return im
@@ -175,31 +174,31 @@ def offscreen_tile(circle_hollow, arrow_single, triangle):
 
 
 def thrust_tile(circle_hollow, arrow_single, triangle):
-    """The thrust symbols side by side: an arrow (right, left, up, down),
-    the cross for forward and the dot for back, in the text colour."""
+    """The thrust marks, in the text colour: an arrow for right, left, up and
+    down, and the double chevrons for forward (up) and back (down)."""
     im = make_bg()
     # Drawn at 4x and scaled down, for smooth edges.
     k = 4
     big = Image.new("RGBA", (TILE * k, TILE * k), (0, 0, 0, 0))
     draw = ImageDraw.Draw(big)
-    size = 58
-    xs = [CX - 76, CX, CX + 76]
     # The arrow, centred on its centroid as on the panel; a polygon filling its box has it a sixth behind the middle.
-    ax, h = xs[0] * k, size * 0.8 * k
+    ax, ay, h = CX * k, (CY - 48) * k, 46 * k
     w = h * 0.9
     shift = h / 6
-    draw.polygon([(ax - h / 2 + shift, CY * k - w / 2), (ax - h / 2 + shift, CY * k + w / 2), (ax + h / 2 + shift, CY * k)], fill=THRUST)
-    ring = size * k / 2
-    stroke = int(size * k * 0.12)
-    for x in xs[1:]:
-        draw.ellipse([x * k - ring, CY * k - ring, x * k + ring, CY * k + ring], outline=THRUST, width=stroke)
-    bar = ring * 0.55
-    cx = xs[1] * k
-    draw.line([(cx - bar, CY * k - bar), (cx + bar, CY * k + bar)], fill=THRUST, width=stroke)
-    draw.line([(cx - bar, CY * k + bar), (cx + bar, CY * k - bar)], fill=THRUST, width=stroke)
-    dot = ring * 0.32
-    cx = xs[2] * k
-    draw.ellipse([cx - dot, CY * k - dot, cx + dot, CY * k + dot], fill=THRUST)
+    draw.polygon([(ax - h / 2 + shift, ay - w / 2), (ax - h / 2 + shift, ay + w / 2), (ax + h / 2 + shift, ay)], fill=THRUST)
+    # Two chevrons on a floor running up the tile, as on the panel (DockingScreen's FloorHeight, FloorSpread and depths):
+    # forward points them away, back is the pair turned round where it lies.
+    height, spread, near, far, length = 2.9, 0.85, 2.5, 3.2, 0.5
+    unit, line = 62 * k, 7 * k
+    middle = height / ((near + far) / 2)
+    for x, away in ((CX - 50, True), (CX + 50, False)):
+        for depth in (near, far):
+            tip = depth + length / 2 if away else depth - length / 2
+            end = depth - length / 2 if away else depth + length / 2
+            ty = (CY + 46) * k + (height / tip - middle) * unit
+            ey = (CY + 46) * k + (height / end - middle) * unit
+            half = spread / end * unit
+            draw.line([(x * k - half, ey), (x * k, ty), (x * k + half, ey)], fill=THRUST, width=int(line * near / depth), joint="curve")
     im.alpha_composite(big.resize((TILE, TILE), Image.LANCZOS))
     return im
 

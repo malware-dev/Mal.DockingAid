@@ -100,7 +100,6 @@ namespace Mal.DockingAid.Tests.Tests
             yield return new TestCaseData(new Vector3D(-1, 0.5, 0), "Triangle", -(float)Math.PI / 2).SetName("thrust left draws a left arrow");
             yield return new TestCaseData(new Vector3D(0.5, 1, 0), "Triangle", 0f).SetName("thrust up draws an up arrow");
             yield return new TestCaseData(new Vector3D(0.5, -1, 0), "Triangle", (float)Math.PI).SetName("thrust down draws a down arrow");
-            yield return new TestCaseData(new Vector3D(0, 0.5, 1), "SquareSimple", (float)Math.PI / 4).SetName("thrust forward draws the cross");
         }
 
         [TestCaseSource(nameof(Thrusts))]
@@ -111,12 +110,13 @@ namespace Mal.DockingAid.Tests.Tests
             Assert.That(sprites.Any(s => s.Data == sprite && Math.Abs(s.RotationOrScale - rotation) < 1e-4f), Is.True);
         }
 
-        [Test]
-        public void Thrust_back_draws_the_dot_and_no_cross()
+        [TestCase(1.0, -(float)Math.PI / 2)]
+        [TestCase(-1.0, (float)Math.PI / 2)]
+        public void Thrust_forward_and_back_are_a_double_chevron(double forward, float turn)
         {
-            var sprites = Draw(Tracking(0, 0, thrust: new Vector3D(0, 0, -1)), Lcd, Lcd);
+            var sprites = Draw(Tracking(0, 0, thrust: new Vector3D(0, 0.5, forward)), Lcd, Lcd);
             Assert.That(sprites.Any(s => s.Data == "Triangle"), Is.False);
-            Assert.That(sprites.Any(s => s.Data == "SquareSimple" && Math.Abs(s.RotationOrScale - (float)Math.PI / 4) < 1e-4f), Is.False);
+            Assert.That(sprites.Count(s => s.Data == "AH_BoreSight" && Math.Abs(s.RotationOrScale - turn) < 1e-4f && s.Color == DockingAidPalette.Default.Foreground), Is.EqualTo(2));
         }
 
         [Test]
@@ -135,23 +135,12 @@ namespace Mal.DockingAid.Tests.Tests
         }
 
         [Test]
-        public void The_target_ring_draws_over_the_symbol()
+        public void A_pitch_cue_in_the_cutout_draws_over_it()
         {
-            // A ring 0.05 m off the bore at 8 m passes through the symbol.
-            var sprites = Draw(Tracking(0, 0, ringRight: 0.05, thrust: new Vector3D(1, 0, 0)), Lcd, Lcd);
-            var arrow = sprites.FindIndex(s => s.Data == "Triangle");
-            var ring = sprites.FindLastIndex(s => (s.Data == "Circle" || s.Data == "CircleHollow") && s.Position.Value.X > 256.5f);
-            Assert.That(arrow, Is.LessThan(ring));
-        }
-
-        [Test]
-        public void A_far_ring_inside_the_symbol_is_drawn_whole_over_it()
-        {
-            var view = Tracking(0, 0, ringRight: 0.4, thrust: new Vector3D(1, 0, 0));
-            view.Ring.Depth = 60;
-            var sprites = Draw(view, Lcd, Lcd);
-            var arrow = sprites.FindIndex(s => s.Data == "Triangle");
-            Assert.That(sprites.Skip(arrow).Count(s => s.Data == "Circle"), Is.EqualTo(2));
+            var sprites = Draw(Tracking(-0.6, 0, thrust: new Vector3D(1, 0, 0)), Lcd, Lcd);
+            var cutout = sprites.FindLastIndex(s => s.Data == "Circle" && s.Color == DockingAidPalette.Default.Background);
+            var pitchCue = sprites.FindLastIndex(s => s.Data == "AH_BoreSight" && s.Position.Value.Y > 300f && Math.Abs(s.RotationOrScale) < 1e-4f);
+            Assert.That(pitchCue, Is.GreaterThan(cutout));
         }
     }
 }

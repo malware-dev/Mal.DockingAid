@@ -39,6 +39,12 @@ namespace Mal.DockingAid.GameTests
             foreach (var step in Play(_rig.Show("states-02-tracking", "Tracking")))
                 yield return step;
 
+            // Far and a metre off to the side: the thrust symbol shows, with a small ring.
+            _rig.PlaceStation(new Pose("far, off to the right", 15, right: 1));
+            foreach (var step in Play(_rig.Show("states-02b-thrust-over-ring", "Tracking")))
+                yield return step;
+            _rig.PlaceStation(new Pose("aligned", 8));
+
             DockingAidMod.SetUsedForDocking(_rig.ShipConnector, false);
             foreach (var step in Play(_rig.Show("states-03-no-docking-connector", "no report")))
                 yield return step;

@@ -40,6 +40,14 @@ namespace Mal.DockingAid.GameTests
             EnableBroadcasting = true
         }, min, Base6Directions.Direction.Forward, Base6Directions.Direction.Up);
 
+        /// <summary>A large piston base at <paramref name="min" />, extending towards <paramref name="up" /> of the grid.</summary>
+        public static MyObjectBuilder_CubeBlock Piston(Vector3I min, Base6Directions.Direction forward, Base6Directions.Direction up) =>
+            At(new MyObjectBuilder_ExtendedPistonBase { SubtypeName = "LargePistonBase" }, min, forward, up);
+
+        /// <summary>A large rotor base at <paramref name="min" />, its head towards <paramref name="up" /> of the grid.</summary>
+        public static MyObjectBuilder_CubeBlock Rotor(Vector3I min, Base6Directions.Direction forward, Base6Directions.Direction up) =>
+            At(new MyObjectBuilder_MotorStator { SubtypeName = "LargeStator" }, min, forward, up);
+
         /// <summary>The game's large open cockpit at <paramref name="min" />, facing the grid's forward.</summary>
         public static MyObjectBuilder_CubeBlock Seat(Vector3I min) => At(new MyObjectBuilder_Cockpit
         {

@@ -54,7 +54,7 @@ namespace Mal.DockingAid
             public Vector2 Center;
             public float ReticleRadius;
             public float BoreSize;
-            public float CenterGap;
+            public float ThrustMarkSize;
             public float TipGap;
             public float RailThickness;
             public float NumericTextScale;
@@ -96,8 +96,7 @@ namespace Mal.DockingAid
                 // right; on a 512-LCD everything is naturally double.
                 BoreSize = reticleRadius * 0.32f,
                 TipGap = Math.Max(1f, reticleRadius * 0.015f),
-                // The room between the centre chevron pairs that holds the thrust mark.
-                CenterGap = reticleRadius * 0.4f,
+                ThrustMarkSize = reticleRadius * 0.36f,
                 RailThickness = Math.Max(1f, reticleRadius * 0.02f),
                 Margin = Math.Max(2f, reticleRadius * 0.05f),
                 // Text-related dimensions track the text scale × font glyph
@@ -187,58 +186,45 @@ namespace Mal.DockingAid
         // Order matters: the reticle and target ring are both constructed from
         // a filled disc plus a background-colour inner disc, so anything
         // visible inside them draws AFTER them. Cross + chevrons over both rings.
-        // The thrust mark goes on top; a target ring whose stroke it covers is
-        // traced again over it, so the ring stays in sight.
+        // The thrust mark sits in a cutout in the reticle's lower half that is there
+        // with or without one, over the rail and the target ring; the pitch, yaw and
+        // roll cues draw over both, so no cue is lost in it.
         void DrawTracking(List<MySprite> sprites, Layout layout, DockingScreenView view)
         {
             var alignment = view.Alignment;
             var indicatorColor = view.IsReady ? _palette.Accent : DockingAlignment.ColorFor(alignment, _palette);
 
             DrawReticle(sprites, layout, _palette.Body);
-            var ring = DrawTargetRing(sprites, layout, view.Ring, indicatorColor);
-            DrawPitchYawCross(sprites, layout, alignment, indicatorColor, _palette.Body);
+            DrawTargetRing(sprites, layout, view.Ring, indicatorColor);
+            DrawRails(sprites, layout, _palette.Body);
+            var cutout = layout.ThrustMarkSize * 1.2f;
+            AddSprite(sprites, "Circle", ThrustMarkCentre(layout), new Vector2(cutout, cutout), _palette.Background, 0f);
+            if (!view.IsReady)
+                DrawThrustMark(sprites, layout, alignment);
+            DrawPitchYawNotches(sprites, layout, alignment, indicatorColor);
             DrawRollChevronPair(sprites, layout, 0.0, _palette.Chrome);
             DrawRollChevronPair(sprites, layout, alignment.InputRoll, indicatorColor);
             DrawNumerics(sprites, layout, alignment.Range, view.Closure, _palette.Foreground);
             DrawConnectorLabel(sprites, layout, view.ConnectorName, _palette.Foreground);
             if (view.IsReady)
                 DrawCenteredBigText(sprites, layout, "READY", _palette.Accent);
-            else if (DrawThrustMark(sprites, layout, alignment))
-                TraceRingOverMark(sprites, layout, view.Ring, ring, indicatorColor);
         }
 
-        // The target ring again, over the thrust mark, where its stroke passes through the mark: whole when it fits
-        // inside the mark, so a small far ring stays solid; as an outline otherwise, since a whole ring's inner disc
-        // would blank the mark.
-        void TraceRingOverMark(List<MySprite> sprites, Layout layout, RingGeometry geometry, ProjectedRing ring, Color color)
-        {
-            if (IsOutsideViewport(layout, ring.ScreenCenter))
-                return;
-            if (Vector2.Distance(ring.ScreenCenter, layout.Center) + ring.MajorDiameterPx * 0.5f <= layout.CenterGap * 0.5f)
-            {
-                DrawTargetRing(sprites, layout, geometry, color);
-                return;
-            }
-            var fromCentre = Vector2.Distance(ring.ScreenCenter, layout.Center);
-            if (Math.Abs(fromCentre - ring.MinorDiameterPx * 0.5f) > layout.CenterGap * 0.5f
-                && Math.Abs(fromCentre - ring.MajorDiameterPx * 0.5f) > layout.CenterGap * 0.5f)
-                return;
-            AddSprite(sprites, "CircleHollow", ring.ScreenCenter, new Vector2(ring.MajorDiameterPx, ring.MinorDiameterPx), color,
-                ring.RotationRadians);
-        }
+        // Where the thrust mark sits: midway between the centre chevrons and the rim, on the vertical rail.
+        static Vector2 ThrustMarkCentre(Layout layout) => layout.Center + new Vector2(0f, layout.ReticleRadius * 0.6f);
 
         // The ship directions to thrust.
         const int Right = 0, Left = 1, Up = 2, Down = 3, Forward = 4, Back = 5;
 
-        // The largest lateral error as one symbol in the gap between the centre chevrons, in the ship's own terms: the
+        // The largest lateral error as one symbol in the reticle's lower half, in the ship's own terms: the
         // translation keys are in the ship's frame whichever way the connector and the screen face. An arrow for right,
-        // left, up and down; an arrow seen end on for forward (its tail's cross, going into the screen) and back (its
-        // tip, coming out). Nothing once the lateral error is inside the good limit. In the text colour, apart from the
+        // left, up and down; a double chevron, up for forward and down for back. Nothing once the lateral error is
+        // inside the good limit. In the text colour, apart from the
         // alignment colours the chevrons carry.
-        bool DrawThrustMark(List<MySprite> sprites, Layout layout, AlignmentData alignment)
+        void DrawThrustMark(List<MySprite> sprites, Layout layout, AlignmentData alignment)
         {
             if (alignment.LateralLength <= DockingAlignment.GoodLateral)
-                return false;
+                return;
             var thrust = alignment.Thrust;
             var color = _palette.Foreground;
             var direction = -1;
@@ -247,34 +233,51 @@ namespace Mal.DockingAid
             Pick(thrust.Y > 0 ? Up : Down, Math.Abs(thrust.Y), ref direction, ref largest);
             Pick(thrust.Z > 0 ? Forward : Back, Math.Abs(thrust.Z), ref direction, ref largest);
 
-            var at = layout.Center;
-            var size = layout.CenterGap;
-            AddSprite(sprites, "Circle", at, new Vector2(size, size), _palette.Background, 0f);
-            var symbol = size * 0.9f;
-            // Shifted toward its tip so its centroid, not its box, sits on the centre: it looks centred rather than measures
+            var at = ThrustMarkCentre(layout);
+            var symbol = layout.ThrustMarkSize;
+            // Shifted toward its tip so its centroid, not its box, sits on its place: it looks centred rather than measures
             // centred. 0.23 of the box is measured from the game's Triangle sprite (Lumel.Sim), whose triangle leaves room
             // at the tip: its centroid sits that far behind the box's middle.
             var arrow = symbol * 0.8f;
             var weight = arrow * 0.23f;
             switch (direction)
             {
-                case Right: AddSprite(sprites, "Triangle", at + new Vector2(weight, 0f), new Vector2(arrow, arrow), color, HalfPi); return true;
-                case Left: AddSprite(sprites, "Triangle", at - new Vector2(weight, 0f), new Vector2(arrow, arrow), color, -HalfPi); return true;
-                case Up: AddSprite(sprites, "Triangle", at - new Vector2(0f, weight), new Vector2(arrow, arrow), color, 0f); return true;
-                case Down: AddSprite(sprites, "Triangle", at + new Vector2(0f, weight), new Vector2(arrow, arrow), color, Pi); return true;
+                case Right: AddSprite(sprites, "Triangle", at + new Vector2(weight, 0f), new Vector2(arrow, arrow), color, HalfPi); return;
+                case Left: AddSprite(sprites, "Triangle", at - new Vector2(weight, 0f), new Vector2(arrow, arrow), color, -HalfPi); return;
+                case Up: AddSprite(sprites, "Triangle", at - new Vector2(0f, weight), new Vector2(arrow, arrow), color, 0f); return;
+                case Down: AddSprite(sprites, "Triangle", at + new Vector2(0f, weight), new Vector2(arrow, arrow), color, Pi); return;
             }
 
-            AddSprite(sprites, "Circle", at, new Vector2(symbol, symbol), color, 0f);
-            AddSprite(sprites, "Circle", at, new Vector2(symbol, symbol) * 0.76f, _palette.Background, 0f);
-            if (direction == Forward)
-            {
-                var bar = new Vector2(symbol * 0.68f, Math.Max(1f, symbol * 0.13f));
-                AddSprite(sprites, "SquareSimple", at, bar, color, Pi / 4f);
-                AddSprite(sprites, "SquareSimple", at, bar, color, -Pi / 4f);
-            }
-            else
-                AddSprite(sprites, "Circle", at, new Vector2(symbol, symbol) * 0.32f, color, 0f);
-            return true;
+            // Two chevrons lying one behind the other on a floor that runs away up the screen, seen in perspective: forward
+            // points them away, back is the same pair turned round where it lies.
+            var away = direction == Forward;
+            var middle = FloorHeight / ((NearChevronDepth + FarChevronDepth) * 0.5f);
+            DrawFloorChevron(sprites, at, layout.ThrustMarkSize, NearChevronDepth, middle, away, color);
+            DrawFloorChevron(sprites, at, layout.ThrustMarkSize, FarChevronDepth, middle, away, color);
+        }
+
+        // The floor the forward and back chevrons lie on, in units of the thrust mark: a point at depth z draws FloorHeight / z
+        // below the horizon, and the chevron's arms reach FloorSpread / z either side.
+        const float FloorHeight = 2.9f;
+        const float FloorSpread = 0.85f;
+        const float NearChevronDepth = 2.5f;
+        const float FarChevronDepth = 3.2f;
+        const float ChevronLength = 0.5f;
+
+        // One chevron on the floor at a depth, pointing away or toward the pilot, drawn with the chevron sprite stretched to
+        // its tip and arm ends there. In ArrowSingle.dds (the AH_BoreSight sprite, measured) the chevron runs 0.235 of the
+        // sprite's length from its tip to its arm ends, its tip 0.141 ahead of the middle, and spans half its height across.
+        static void DrawFloorChevron(List<MySprite> sprites, Vector2 at, float unit, float depth, float middle, bool away, Color color)
+        {
+            var tipDepth = away ? depth + ChevronLength * 0.5f : depth - ChevronLength * 0.5f;
+            var endDepth = away ? depth - ChevronLength * 0.5f : depth + ChevronLength * 0.5f;
+            var tipY = FloorHeight / tipDepth;
+            var endY = FloorHeight / endDepth;
+            var length = Math.Abs(tipY - endY) / 0.235f;
+            var across = FloorSpread / endDepth / 0.25f;
+            var centreY = tipY + (away ? 0.141f : -0.141f) * length;
+            AddSprite(sprites, "AH_BoreSight", at + new Vector2(0f, (centreY - middle) * unit), new Vector2(length, across) * unit,
+                color, away ? -HalfPi : HalfPi);
         }
 
         static void AddSprite(List<MySprite> sprites, string data, Vector2 at, Vector2 size, Color color, float rotation)
@@ -373,8 +376,7 @@ namespace Mal.DockingAid
             DrawText(sprites, pos, name ?? "(unnamed)", color, layout.NumericTextScale, TextAlignment.CENTER);
         }
 
-        static void DrawPitchYawCross(List<MySprite> sprites, Layout layout,
-            AlignmentData a, Color indicatorColor, Color railColor)
+        static void DrawRails(List<MySprite> sprites, Layout layout, Color railColor)
         {
             float diameter = layout.ReticleRadius * 2f;
 
@@ -398,7 +400,10 @@ namespace Mal.DockingAid
                 Color = railColor,
                 Alignment = TextAlignment.CENTER
             });
+        }
 
+        static void DrawPitchYawNotches(List<MySprite> sprites, Layout layout, AlignmentData a, Color indicatorColor)
+        {
             // Pitch notch: pair of AH_BoreSight chevrons flanking the vertical
             // rail (> <), tips pointing at the rail at the pitch position.
             // Positive InputPitch = pilot needs to push pitch UP to null the
@@ -407,7 +412,7 @@ namespace Mal.DockingAid
             notchY = MathHelper.Clamp(notchY,
                 layout.Center.Y - layout.ReticleRadius,
                 layout.Center.Y + layout.ReticleRadius);
-            float boreOff = layout.BoreSize * 0.5f + layout.TipGap + layout.CenterGap * 0.5f;
+            float boreOff = layout.BoreSize * 0.5f + layout.TipGap;
             // Left chevron: default ">" points right at the rail
             sprites.Add(new MySprite
             {
@@ -466,7 +471,7 @@ namespace Mal.DockingAid
         // rotated) to mimic perspective; see DockingProjection for the math.
         // Same construction as the reticle, so the two rings read as visually
         // related: concentric and equal-sized means aligned.
-        ProjectedRing DrawTargetRing(List<MySprite> sprites, Layout layout, RingGeometry geometry, Color color)
+        void DrawTargetRing(List<MySprite> sprites, Layout layout, RingGeometry geometry, Color color)
         {
             var ring = DockingProjection.Project(geometry, layout.Center, layout.ReticleRadius, layout.SurfaceSize.Length());
 
@@ -476,7 +481,7 @@ namespace Mal.DockingAid
             if (IsOutsideViewport(layout, ring.ScreenCenter))
             {
                 DrawOffScreenArrow(sprites, layout, ring.ScreenCenter, color);
-                return ring;
+                return;
             }
 
             // Subtracting 2·RingStroke from each axis keeps the stroke
@@ -504,7 +509,6 @@ namespace Mal.DockingAid
                 RotationOrScale = ring.RotationRadians,
                 Alignment = TextAlignment.CENTER
             });
-            return ring;
         }
 
         // Inset around the viewport edge that the off-screen arrow lives in;

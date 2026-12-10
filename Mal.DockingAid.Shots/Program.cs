@@ -107,6 +107,8 @@ namespace Mal.DockingAid.Shots
                 new Shot("target right 1.5 m", Tracking(front, 6, PilotRight * 1.5)),
                 new Shot("target right 1 m at 20 m", Tracking(front, 20, PilotRight * 1)),
                 new Shot("target up 3 m at 4 m", Tracking(front, 4, PilotUp * 3)),
+                new Shot("top mount, target 1 m ahead", Tracking(PilotUp, 8, PilotForward * 1)),
+                new Shot("top mount, target 1 m behind", Tracking(PilotUp, 8, -PilotForward * 1)),
                 new Shot("ship nose up 10", Tracking(front, 8, turnAxis: PilotRight, turnDegrees: 10)),
                 new Shot("ship nose left 10", Tracking(front, 8, turnAxis: PilotUp, turnDegrees: 10)),
                 new Shot("ship roll right 20", Tracking(front, 8, turnAxis: PilotForward, turnDegrees: 20)),

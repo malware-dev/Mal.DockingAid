@@ -4,7 +4,7 @@ using Mal.SeScenario.GameTests;
 namespace Mal.DockingAid.GameTests
 {
     /// <summary>
-    ///     The plugin that runs Docking Aid's game tests, in the order they are listed: states and mounts, each a part -Only
+    ///     The plugin that runs Docking Aid's game tests, in the order they are listed: states, mounts and subgrids, each a part -Only
     ///     can name.
     /// </summary>
     public sealed class DockingAidGameTests : GameTestPlugin
@@ -33,6 +33,13 @@ namespace Mal.DockingAid.GameTests
                     var mounts = new MountsGameTest(rig).Run();
                     while (mounts.MoveNext())
                         yield return mounts.Current;
+                }
+
+                if (run.Wants("subgrids"))
+                {
+                    var subgrids = new SubgridsGameTest(rig).Run();
+                    while (subgrids.MoveNext())
+                        yield return subgrids.Current;
                 }
             }
         }

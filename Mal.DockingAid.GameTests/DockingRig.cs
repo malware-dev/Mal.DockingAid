@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Mal.SeScenario.GameTests;
 using Sandbox.Definitions;
 using Sandbox.ModAPI;
+using Sandbox.ModAPI.Interfaces;
 using VRage.Game.ModAPI;
 using VRageMath;
 
@@ -63,7 +64,7 @@ namespace Mal.DockingAid.GameTests
         public bool PlaceShip(Mount mount)
         {
             Unseat();
-            Ship?.Close();
+            CloseShip();
             Ship = PlacedGrid.Place("Docking Test Ship", ShipPosition, Vector3.Forward, Vector3.Up,
                 PlacedGrid.Seat(Vector3I.Zero),
                 PlacedGrid.Battery(new Vector3I(1, 0, 0)),
@@ -134,7 +135,7 @@ namespace Mal.DockingAid.GameTests
         /// </summary>
         public void PlaceStation(Pose pose)
         {
-            Station?.Close();
+            CloseStation();
             var connector = ShipConnector.WorldMatrix;
             var pilot = PilotFrame;
             var mate = connector.Translation + Bore * HalfCell;
@@ -157,6 +158,115 @@ namespace Mal.DockingAid.GameTests
                 PlacedGrid.Antenna("Station Antenna", new Vector3I(0, 1, 1)));
             StationConnector = PlacedGrid.Find<IMyShipConnector>(Station);
             StationAntenna = PlacedGrid.Find<IMyRadioAntenna>(Station);
+        }
+
+        /// <summary>
+        ///     Places the ship with its connector on the head of a piston on the front mount, its antenna on the ship's own grid,
+        ///     and seats the pilot; reports whether the connector stands.
+        /// </summary>
+        public IEnumerator<int> PlaceShipOnPiston()
+        {
+            Unseat();
+            // The last station may stand where the piston's head is built.
+            CloseStation();
+            Station = null;
+            CloseShip();
+            var mount = Mount.Front;
+            Ship = PlacedGrid.Place("Docking Test Ship", ShipPosition, Vector3.Forward, Vector3.Up,
+                PlacedGrid.Seat(Vector3I.Zero),
+                PlacedGrid.Battery(new Vector3I(1, 0, 0)),
+                PlacedGrid.Antenna("Ship Antenna", new Vector3I(1, 1, 0)),
+                PlacedGrid.DockingLcd(new Vector3I(2, 0, 0)),
+                // The large piston is three cells long along its up (CubeBlocks_Mechanical.sbc): its far cell on the mount's.
+                PlacedGrid.Piston(mount.Cell + Base6Directions.GetIntVector(mount.Forward) * 2, mount.Up, mount.Forward));
+            Seat = PlacedGrid.Find<IMyCockpit>(Ship);
+            ShipAntenna = PlacedGrid.Find<IMyRadioAntenna>(Ship);
+            Lcd = PlacedGrid.Find<IMyTextPanel>(Ship);
+            if (Lcd != null)
+            {
+                Lcd.ScriptForegroundColor = Color.White;
+                Lcd.ScriptBackgroundColor = Color.Black;
+            }
+
+            ShipConnector = null;
+            var fit = ConnectorOnHead(PlacedGrid.Find<IMyMechanicalConnectionBlock>(Ship), "Ship Connector", c => ShipConnector = c);
+            while (fit.MoveNext())
+                yield return fit.Current;
+            _run.Report.Check("ship connector on a piston", ShipConnector != null && ShipConnector.CubeGrid != Ship,
+                ShipConnector == null ? "no connector stands on the piston's head" : $"the connector stands on {ShipConnector.CubeGrid.DisplayName}");
+            if (ShipConnector != null)
+                SeatPilot();
+        }
+
+        /// <summary>
+        ///     Places the station <paramref name="distance" /> metres out along the ship connector's bore, with its connector on the
+        ///     head of a rotor facing the ship, its antenna on the station's own grid; reports whether the connector stands.
+        /// </summary>
+        public IEnumerator<int> PlaceStationOnRotor(double distance)
+        {
+            CloseStation();
+            var connector = ShipConnector.WorldMatrix;
+            var mate = connector.Translation + Bore * HalfCell;
+            var across = Math.Abs(Vector3D.Dot(connector.Up, Bore)) < 0.5 ? connector.Up : connector.Backward;
+
+            // The rotor, two cells long (CubeBlocks_Mechanical.sbc), in the cells ahead of the battery, its head one cell
+            // towards the ship and the connector one past that, its face half a cell further: about 2.5 cells ahead of the
+            // origin.
+            Station = PlacedGrid.Place("Docking Test Station", mate + Bore * (distance + 2.5 * 2 * HalfCell), -Bore, across,
+                PlacedGrid.Rotor(new Vector3I(0, 0, -1), Base6Directions.Direction.Up, Base6Directions.Direction.Forward),
+                PlacedGrid.Battery(new Vector3I(0, 0, 1)),
+                PlacedGrid.Antenna("Station Antenna", new Vector3I(0, 1, 1)));
+            StationAntenna = PlacedGrid.Find<IMyRadioAntenna>(Station);
+            StationConnector = null;
+            var fit = ConnectorOnHead(PlacedGrid.Find<IMyMechanicalConnectionBlock>(Station), "Station Connector", c => StationConnector = c);
+            while (fit.MoveNext())
+                yield return fit.Current;
+            _run.Report.Check("station connector on a rotor", StationConnector != null && StationConnector.CubeGrid != Station,
+                StationConnector == null ? "no connector stands on the rotor's head" : $"the connector stands on {StationConnector.CubeGrid.DisplayName}");
+        }
+
+        // The joint's own terminal action that builds its large head: "Add Top Part" on a piston, AddRotorTopPart on a rotor
+        // (the actions the game lists, game test, 2026-12-10).
+        void AddHead(IMyMechanicalConnectionBlock joint)
+        {
+            var actions = new List<ITerminalAction>();
+            joint.GetActions(actions, action => action.Id == "Add Top Part" || action.Id == "AddRotorTopPart");
+            if (actions.Count > 0)
+                actions[0].Apply(joint);
+            else
+                _run.Report.Note($"{joint.CustomName}: no action builds its head");
+        }
+
+        // Gives the joint its head where it has none, waits for it, and builds a connector on the head's far side, mating away
+        // from the joint.
+        IEnumerator<int> ConnectorOnHead(IMyMechanicalConnectionBlock joint, string name, Action<IMyShipConnector> placed)
+        {
+            if (joint == null)
+            {
+                _run.Report.Note($"{name}: no joint stands");
+                yield break;
+            }
+            for (var frame = 0; frame < 2 * GameTestTime.PerSecond && joint.Top == null; frame++)
+            {
+                if (frame == 10)
+                    AddHead(joint);
+                yield return 1;
+            }
+
+            var head = joint.Top;
+            if (head == null)
+            {
+                _run.Report.Note($"{name}: the joint has no head after two seconds");
+                yield break;
+            }
+            var outwards = Vector3D.TransformNormal(joint.WorldMatrix.Up, MatrixD.Transpose(head.CubeGrid.WorldMatrix));
+            var forward = Base6Directions.GetClosestDirection(outwards);
+            var up = Base6Directions.GetPerpendicular(forward);
+            var cell = head.Position + Base6Directions.GetIntVector(forward);
+            var added = head.CubeGrid.AddBlock(PlacedGrid.Connector(name, cell, forward, up), false);
+            _run.Report.Note($"{name}: head {head.BlockDefinition.SubtypeId} at {head.Position} on {head.CubeGrid.DisplayName}, connector at {cell} facing {forward}: {(added == null ? "not added" : "added")}");
+            yield return 10;
+            placed(PlacedGrid.Find<IMyShipConnector>(head.CubeGrid));
         }
 
         /// <summary>
@@ -186,10 +296,30 @@ namespace Mal.DockingAid.GameTests
         public void Dispose()
         {
             Unseat();
-            Station?.Close();
-            Ship?.Close();
+            CloseStation();
+            CloseShip();
             Station = null;
             Ship = null;
+        }
+
+        // A connector on a joint's head stands on a grid of its own, which closing the base leaves behind.
+        void CloseShip()
+        {
+            CloseHead(ShipConnector, Ship);
+            Ship?.Close();
+        }
+
+        void CloseStation()
+        {
+            CloseHead(StationConnector, Station);
+            Station?.Close();
+        }
+
+        static void CloseHead(IMyShipConnector connector, IMyCubeGrid main)
+        {
+            var head = connector?.CubeGrid;
+            if (head != null && head != main && !head.Closed)
+                head.Close();
         }
     }
 }

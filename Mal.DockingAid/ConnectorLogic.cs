@@ -30,6 +30,7 @@ namespace Mal.DockingAid
         static readonly List<IMySlimBlock> _scratchBlocks = new List<IMySlimBlock>();
         static readonly List<IMySlimBlock> _scratchSrcAntennas = new List<IMySlimBlock>();
         static readonly List<IMySlimBlock> _scratchTgtAntennas = new List<IMySlimBlock>();
+        static readonly List<IMyCubeGrid> _scratchGrids = new List<IMyCubeGrid>();
 
         enum ScanState { Idle, Tracking, Locked }
 
@@ -221,11 +222,11 @@ namespace Mal.DockingAid
             var srcMate = ConnectorGeometry.MatingPosition(src);
             var srcAxis = ConnectorGeometry.MateAxis(src);
 
-            // HasBroadcastingAntenna already verified the source has at least
-            // one antenna; collect them once here so AntennasInMutualRange
-            // doesn't re-scan the source grid for every candidate.
+            // HasBroadcastingAntenna already verified the source's construct has
+            // at least one antenna; collect them once here so
+            // AntennasInMutualRange doesn't re-scan it for every candidate.
             _scratchSrcAntennas.Clear();
-            srcGrid.GetBlocks(_scratchSrcAntennas, IsBroadcastingAntenna);
+            CollectConstructAntennas(srcGrid, _scratchSrcAntennas);
 
             IMyShipConnector best = null;
             double bestDistSq = double.MaxValue;
@@ -242,17 +243,20 @@ namespace Mal.DockingAid
                 var grid = _scratchEntities[i] as IMyCubeGrid;
                 if (grid == null) continue;
                 if (grid.IsSameConstructAs(srcGrid)) continue;
+
+                // Connectors first: a grid with none is no candidate, and the
+                // antenna check covers its whole construct, which costs more.
+                _scratchBlocks.Clear();
+                grid.GetBlocks(_scratchBlocks, IsConnectorBlock);
+
+                if (_scratchBlocks.Count == 0) continue;
+
                 if (!AnyAntennasInMutualRange(_scratchSrcAntennas, grid))
                 {
                     if (bestReason < NoTargetReason.NoAntennaLink)
                         bestReason = NoTargetReason.NoAntennaLink;
                     continue;
                 }
-
-                _scratchBlocks.Clear();
-                grid.GetBlocks(_scratchBlocks, IsConnectorBlock);
-
-                if (_scratchBlocks.Count == 0) continue;
 
                 bool gridHasEligible = false;
                 for (int j = 0; j < _scratchBlocks.Count; j++)
@@ -298,10 +302,24 @@ namespace Mal.DockingAid
 
         // ── Antenna helpers ─────────────────────────────────────────────────
 
+        // An antenna anywhere on the grid's construct counts: the grids joined by
+        // rotors, pistons and hinges, not by connectors, as IsSameConstructAs has
+        // it. A connector on a piston head or a hinge has its antenna elsewhere.
+        static void CollectConstructAntennas(IMyCubeGrid grid, List<IMySlimBlock> antennas)
+        {
+            _scratchGrids.Clear();
+            MyAPIGateway.GridGroups.GetGroup(grid, GridLinkTypeEnum.Mechanical, _scratchGrids);
+            if (_scratchGrids.Count == 0)
+                _scratchGrids.Add(grid);
+            for (var i = 0; i < _scratchGrids.Count; i++)
+                _scratchGrids[i].GetBlocks(antennas, IsBroadcastingAntenna);
+            _scratchGrids.Clear();
+        }
+
         static bool HasBroadcastingAntenna(IMyCubeGrid grid)
         {
             _scratchSrcAntennas.Clear();
-            grid.GetBlocks(_scratchSrcAntennas, IsBroadcastingAntenna);
+            CollectConstructAntennas(grid, _scratchSrcAntennas);
             bool has = _scratchSrcAntennas.Count > 0;
             _scratchSrcAntennas.Clear();
             return has;
@@ -312,7 +330,7 @@ namespace Mal.DockingAid
         static bool AnyAntennasInMutualRange(List<IMySlimBlock> srcAntennas, IMyCubeGrid tgt)
         {
             _scratchTgtAntennas.Clear();
-            tgt.GetBlocks(_scratchTgtAntennas, IsBroadcastingAntenna);
+            CollectConstructAntennas(tgt, _scratchTgtAntennas);
 
             bool found = false;
             for (int i = 0; i < srcAntennas.Count && !found; i++)

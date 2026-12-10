@@ -48,15 +48,18 @@ Use the `se-workbench` and `game-tests` skills: the game is shared with other ag
 - `Mal.DockingAid.GameTests` is the test plugin. `DockingRig` places the ship the player docks from (control seat,
   battery with the antenna on top, full-block inset LCD running Docking Aid, inset connector on one `Mount`), seats the
   player as its pilot, and places the station (inset connector, battery, antenna) afresh for each `Pose`. Every step
-  checks what the mod reports (`DockingReports`, through reflection) and takes an unlit picture of the LCD. Two parts,
+  checks what the mod reports (`DockingReports`, through reflection) and takes an unlit picture of the LCD. Three parts,
   each playable alone with `-Only`:
   - `states`: every screen the LCD shows from real blocks: no pilot reference, tracking, no docking connector, no
     antenna, each no-target hint, a Trading target, out of range and the range slider, READY and LOCKED, and that a
     closed connector's report is dropped.
   - `mounts`: front, aft, top, bottom, left and right, aligned and with the ship pitched nose up: that the real cockpit
     and connector feed the math.
+  - `subgrids`: the ship's connector on a piston's head and the station's on a rotor's head, each antenna on its main
+    grid only: that antennas count across the whole mechanical construct. The rig builds a head with the joint's own
+    terminal action (Add Top Part, AddRotorTopPart); the mod API has no other way.
 - Poses are in the pilot's frame: the station offset along the pilot's axes, and the ship turned off true about them.
-- A full run takes about 5 minutes, game start included (66 checks, 2026-12-10). `scripts/game-test-sheet.py <shots> <prefix> <out.png> [columns]` crops every picture
+- A full run takes about 5 minutes, game start included (66 checks before `subgrids`, 2026-12-10; `subgrids` alone takes about 30 s). `scripts/game-test-sheet.py <shots> <prefix> <out.png> [columns]` crops every picture
   to the LCD and tiles them into one labelled sheet for review.
 - The test LCD is set to white on black on the placed screen (its object builder colours are not taken), and screen
   close-ups are taken with `GameTestPicture.Take(..., isLit: false)`: the spectator's light washes the screen out.
